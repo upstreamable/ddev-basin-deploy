@@ -1,4 +1,6 @@
 #ddev-generated
+# Ansible template to enable automatic letsencrypt certificate for HTTPS and
+# always redirect to HTTPS
 http:
   routers:
     {{ ddev_project_name }}-{{ ddev_ansible_environment }}-{{ ansistrano_release_version | lower }}-web-80-https:

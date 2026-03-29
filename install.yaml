@@ -3,9 +3,6 @@ name: basin-deploy
 project_files:
   - web-build/Dockerfile.basin-deploy
   - commands/web/basin-deploy
-  - ansible/tasks/before-cleanup-tasks.yml
-  - ansible/rsync-filter
-  - ansible/traefik-https-overrides.yaml
 
 dependencies:
   - https://github.com/upstreamable/ddev-basin/tarball/main

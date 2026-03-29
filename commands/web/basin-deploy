@@ -5,4 +5,4 @@
 ## Usage: basin-deploy
 ## Example: "ddev basin-deploy production"
 
-DDEV_ANSIBLE_ENVIRONMENT="${1:-production}" ansible-playbook "${DDEV_APPROOT}/.ddev/deploy.yaml" "--inventory=${ANSIBLE_REMOTE_HOST},"
+DDEV_ANSIBLE_ENVIRONMENT="${1:-production}" ansible-playbook "${DDEV_APPROOT}/.ddev/basin-deploy/playbook.yaml" "--inventory=${ANSIBLE_REMOTE_HOST},"

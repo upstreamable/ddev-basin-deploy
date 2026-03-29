@@ -14,8 +14,7 @@ class DeployGenerate
     public function __invoke(
         OutputInterface $output,
         #[Argument('The environment to create defaults for.')] string $environment = 'production',
-    ): int
-    {
+    ): int {
         $ddevDockerCompose = Yaml::parseFile(getenv('DDEV_APPROOT') . '/.ddev/.ddev-docker-compose-full.yaml');
 
         $projectType = $this->getProjectType($ddevDockerCompose);
@@ -33,26 +32,32 @@ class DeployGenerate
             return str_replace(getenv('DDEV_APPROOT') . '/', '', $uploadDir);
         }, explode(',', $ddevFilesDirs));
 
-        $afterUpdateCodeTasksPath = getenv('DDEV_APPROOT') . '/.ddev/deploy.after-update-code.yml';
+        $afterUpdateCodeTasksPath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/after-update-code.yaml';
+
+        $vendorPath = realpath(__DIR__ . '/../..');
 
         $ansiblePlaybook = [
             'name' => 'Ansistrano deploy',
             'hosts' => 'all',
             'vars' => [
                 'ansistrano_deploy_from' => "{{ lookup('env','DDEV_APPROOT') }}/",
-                'ansistrano_deploy_to' => "~/deploy/{{ lookup('env','DDEV_PROJECT') }}-{{ lookup('env','DDEV_ANSIBLE_ENVIRONMENT') | default('production', true) }}",
+                'ansistrano_deploy_to' =>
+                    "~/deploy/" .
+                    "{{ lookup('env','DDEV_PROJECT') }}-" .
+                    "{{ lookup('env','DDEV_ANSIBLE_ENVIRONMENT') | default('production', true) }}",
                 'ansistrano_keep_releases' => 3,
                 'ansistrano_deploy_via' => 'rsync',
                 'ansistrano_after_update_code_tasks_file' => $afterUpdateCodeTasksPath,
-                'ansistrano_before_cleanup_tasks_file' => "{{ lookup('env','DDEV_APPROOT') }}/.ddev/ansible/tasks/before-cleanup-tasks.yml",
+                'ansistrano_before_cleanup_tasks_file' => $vendorPath . '/ansible/tasks/before-cleanup-tasks.yml',
                 'ansistrano_rsync_extra_params' => [
-                    "--filter='merge " . getenv('DDEV_APPROOT') . "/.ddev/ansible/rsync-filter'",
+                    "--filter='merge " . $vendorPath . "/ansible/rsync-filter'",
                 ],
                 'ddev_project_name' => "{{ lookup('env','DDEV_PROJECT') }}",
                 'ddev_approot' => "{{ lookup('env','DDEV_APPROOT') }}",
                 'ddev_upload_dirs' => $ddevUploadDirs,
                 'ddev_redirect_https' => "{{ lookup('env','DDEV_REDIRECT_HTTPS') | default('true', true) }}",
-                'ddev_ansible_environment' => "{{ lookup('env','DDEV_ANSIBLE_ENVIRONMENT') | default('production', true) }}",
+                'ddev_ansible_environment' =>
+                    "{{ lookup('env','DDEV_ANSIBLE_ENVIRONMENT') | default('production', true) }}",
                 'ddev_cron_job_minute' => "{{ lookup('env','DDEV_CRON_JOB_MINUTE') | default(60 | random(), true) }}",
                 'ddev_cron_job_hour' => "{{ lookup('env','DDEV_CRON_JOB_HOUR') | default(6 | random(start=1), true) }}",
                 'ddev_cron_job_day' => "{{ lookup('env','DDEV_CRON_JOB_DAY') | default('*', true) }}",
@@ -67,7 +72,7 @@ class DeployGenerate
 
         // Exclude uploaded files from the sync
         foreach ($ddevUploadDirs as $dir) {
-            $ansiblePlaybook['vars']['ansistrano_rsync_extra_params'][] = "--filter='exclude /" . $dir ."'";
+            $ansiblePlaybook['vars']['ansistrano_rsync_extra_params'][] = "--filter='exclude /" . $dir . "'";
         }
         $ansiblePlaybook = $this->getAdditionalRsyncFilters($ansiblePlaybook);
 
@@ -128,16 +133,21 @@ class DeployGenerate
 
             $afterUpdateCodeTasks[] = [
                 'name' => 'Copy volume "' . $volumeName . '"(' . $name . ')  from the current release to the next one',
-                'shell' => 'docker container run --rm ' .
-                '--volume {{ ddev_project_name }}-{{ ddev_ansible_environment }}-{{ ansistrano_current_release_version.content | b64decode | lower }}-' . $name . ':/from ' .
-                '--volume {{ ddev_project_name }}-{{ ddev_ansible_environment }}-{{ ansistrano_release_version | lower }}-' . $name . ':/to ' .
-                'alpine:3.23.3 sh -c "cd /from ; cp -a . /to"',
+                'shell' =>
+                    'docker container run --rm ' .
+                    '--volume {{ ddev_project_name }}-{{ ddev_ansible_environment }}' .
+                    '-{{ ansistrano_current_release_version.content | b64decode | lower }}-' . $name . ':/from ' .
+                    '--volume {{ ddev_project_name }}-{{ ddev_ansible_environment }}' .
+                    '-{{ ansistrano_release_version | lower }}-' . $name . ':/to ' .
+                    'alpine:3.23.3 sh -c "cd /from ; cp -a . /to"',
                 'when' => 'current_release.stat.exists',
             ];
         }
         $afterUpdateCodeTasks[] = [
             'name' => 'Config the app to include environment and version',
-            'shell' => 'ddev config --project-name "{{ ddev_project_name }}-{{ ddev_ansible_environment }}-{{ ansistrano_release_version | lower }}"',
+            'shell' =>
+                'ddev config --project-name ' .
+                '"{{ ddev_project_name }}-{{ ddev_ansible_environment }}-{{ ansistrano_release_version | lower }}"',
             'args' => [
                 'chdir' => '{{ ansistrano_release_path }}',
             ],
@@ -145,7 +155,7 @@ class DeployGenerate
         $afterUpdateCodeTasks[] = [
             'name' => 'Get possible environment overrides',
             'stat' => [
-                'path' => "{{ ansistrano_release_path }}/.ddev/deploy.{{ ddev_ansible_environment }}.env.{{ item}}",
+                'path' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/env.{{ item}}",
             ],
             'register' => 'ddev_env_overrides',
             'loop' => '{{ ddev_services }}',
@@ -153,7 +163,7 @@ class DeployGenerate
         $afterUpdateCodeTasks[] = [
             'name' => 'Enable environment overrides',
             'copy' => [
-                'src' => "{{ ansistrano_release_path }}/.ddev/deploy.{{ ddev_ansible_environment }}.env.{{ item.item }}",
+                'src' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/env.{{ item.item }}",
                 'dest' => "{{ ansistrano_release_path }}/.ddev/.env.{{ item.item }}",
                 'remote_src' => true,
             ],
@@ -163,14 +173,14 @@ class DeployGenerate
         $afterUpdateCodeTasks[] = [
             'name' => 'Get possible hostname overrides',
             'stat' => [
-                'path' => "{{ ansistrano_release_path }}/.ddev/deploy.{{ ddev_ansible_environment }}.hostname.config.yaml",
+                'path' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/hostname.config.yaml",
             ],
             'register' => 'ddev_hostname_overrides',
         ];
         $afterUpdateCodeTasks[] = [
             'name' => 'Copy hostname overrides',
             'copy' => [
-                'src' => "{{ ansistrano_release_path }}/.ddev/deploy.{{ ddev_ansible_environment }}.hostname.config.yaml",
+                'src' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/hostname.config.yaml",
                 'dest' => "{{ ansistrano_release_path }}/.ddev/config.hostname.yaml",
                 'remote_src' => true,
             ],
@@ -188,7 +198,7 @@ class DeployGenerate
         $afterUpdateCodeTasks[] = [
             'name' => 'Configure HTTPS overrides for traefik to issue letsencrypt certificates only for additional_fqdns',
             'ansible.builtin.template' => [
-                'src' => getenv('DDEV_APPROOT') . '/.ddev/ansible/traefik-https-overrides.yaml',
+                'src' => getenv('HOME') . '/.composer/vendor/upstreamable/ddev-basin-deploy/ansible/traefik-https-overrides.yaml',
                 'dest' => "{{ ansistrano_release_path }}/.ddev/traefik/config/deploy.yaml",
             ],
             'when' => 'ddev_hostname_overrides.stat.exists',
@@ -197,14 +207,14 @@ class DeployGenerate
         $afterUpdateCodeTasks[] = [
             'name' => 'Get mail sending (msmtp) configuration',
             'stat' => [
-                'path' => "{{ ansistrano_release_path }}/.ddev/deploy.{{ ddev_ansible_environment }}.msmtprc",
+                'path' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/msmtprc",
             ],
             'register' => 'ddev_msmtprc',
         ];
         $afterUpdateCodeTasks[] = [
             'name' => 'Copy mail sending configuration to home',
             'copy' => [
-                'src' => "{{ ansistrano_release_path }}/.ddev/deploy.{{ ddev_ansible_environment }}.msmtprc",
+                'src' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/msmtprc",
                 'dest' => "{{ ansistrano_release_path }}/.ddev/homeadditions/.msmtprc",
                 'remote_src' => true,
                 'mode' => 'u=r',
@@ -263,31 +273,45 @@ class DeployGenerate
             $output->writeln('/.ddev/config.basin-deploy.yaml generated. Edit it to complete the server details');
         }
 
+        $environmentFilesPath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/' . $environment;
+        if (!is_dir($environmentFilesPath)) {
+            mkdir(directory: $environmentFilesPath, recursive: true);
+        }
+
         if (isset($projectTypeConfig['envFiles'])) {
-            foreach($projectTypeConfig['envFiles'] as $suffix => $contents) {
-                $deployEnvironmentPath = getenv('DDEV_APPROOT') . '/.ddev/deploy.' . $environment . '.env.' . $suffix;
+            foreach ($projectTypeConfig['envFiles'] as $suffix => $contents) {
+                $deployEnvironmentPath = $environmentFilesPath . '/env.' . $suffix;
                 if (file_exists($deployEnvironmentPath)) {
                     continue;
                 }
                 file_put_contents($deployEnvironmentPath, $contents);
-                $output->writeln('/.ddev/deploy.' . $environment . '.env.' . $suffix . ' generated for "' . $projectType . '". Edit it to complete the environment details');
+                $output->writeln(
+                    '/.ddev/basin-deploy/' . $environment . '/env.' . $suffix .
+                    ' generated for "' . $projectType . '". Edit it to complete the environment details'
+                );
             }
         }
 
-        $deployHostnamePath = getenv('DDEV_APPROOT') . '/.ddev/deploy.' . $environment . '.hostname.config.yaml';
+        $deployHostnamePath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/' . $environment . '/hostname.config.yaml';
         if (!file_exists($deployHostnamePath)) {
             copy(__DIR__  . '/../Templates/deploy.hostname.config.yaml', $deployHostnamePath);
-            $output->writeln('/.ddev/deploy.' . $environment . '.hostname.config.yaml generated. Edit it to complete the hostname details');
+            $output->writeln(
+                '/.ddev/basin-deploy/' . $environment . '/hostname.config.yaml generated. ' .
+                'Edit it to complete the hostname details'
+            );
         }
-        $msmtprcPath = getenv('DDEV_APPROOT') . '/.ddev/deploy.' . $environment . '.msmtprc';
+        $msmtprcPath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/' . $environment . '/msmtprc';
         if (!file_exists($msmtprcPath)) {
             copy(__DIR__  . '/../Templates/msmtprc', $msmtprcPath);
-            $output->writeln('/.ddev/deploy.' . $environment . '.msmtprc generated. Edit it to complete the mail sending details');
+            $output->writeln(
+                '/.ddev/basin-deploy/' . $environment . '/msmtprc generated. ' .
+                'Edit it to complete the mail sending details'
+            );
         }
 
 
         if (isset($projectTypeConfig['beforeSymlinkTasks'])) {
-            $beforeSymlinkTasksPath = getenv('DDEV_APPROOT') . '/.ddev/deploy.before-symlink-tasks.yml';
+            $beforeSymlinkTasksPath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/before-symlink-tasks.yaml';
             $ansiblePlaybook['vars']['ansistrano_before_symlink_tasks_file'] = $beforeSymlinkTasksPath;
             file_put_contents(
                 $beforeSymlinkTasksPath,
@@ -298,20 +322,26 @@ class DeployGenerate
                 )
             );
 
-            $output->writeln('/.ddev/deploy.before-symlink-tasks.yaml generated for "' . $projectType . '".');
+            $output->writeln(
+                '/.ddev/basin-deploy/before-symlink-tasks.yaml generated for "' .
+                $projectType . '". This file is not meant to be edited.'
+            );
         }
 
         file_put_contents(
             $afterUpdateCodeTasksPath,
             Yaml::dump(
-                input: $afterUpdateCodeTasks ,
+                input: $afterUpdateCodeTasks,
                 inline: 4,
                 flags: Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
             )
         );
-        $output->writeln('/.ddev/deploy.after-update-code.yml generated');
+        $output->writeln(
+            '/.ddev/basin-deploy/after-update-code.yml generated. ' .
+            'This file can be is not meant to be edited.'
+        );
 
-        $ansiblePlaybookPath = getenv('DDEV_APPROOT') . '/.ddev/deploy.yaml';
+        $ansiblePlaybookPath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/playbook.yaml';
 
         file_put_contents(
             $ansiblePlaybookPath,
@@ -321,11 +351,18 @@ class DeployGenerate
                 flags: Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
             )
         );
-        $output->writeln('/.ddev/deploy.yaml generated');
+        $output->writeln('/.ddev/basin-deploy/playbook.yaml generated. This file is not meant to be edited.');
         return Command::SUCCESS;
     }
 
-    protected function getProjectType($ddevDockerCompose): string {
+    /**
+     * Infer the project type from configuration.
+     *
+     * @param array $ddevDockerCompose
+     *   The full YAML of docker compose config.
+     */
+    protected function getProjectType(array $ddevDockerCompose): string
+    {
         // Drupal, supported by DDEV
         if (file_exists(__DIR__ . '/../ProjectType/' .  ucfirst(getenv('DDEV_PROJECT_TYPE')) . '.php')) {
             return ucfirst(getenv('DDEV_PROJECT_TYPE'));
@@ -344,9 +381,15 @@ class DeployGenerate
         return '';
     }
 
-    protected function getAdditionalRsyncFilters($ansiblePlaybook): array
+    /**
+     * Add rsync filter for the code upload from.
+     *
+     * @param array $ansiblePlaybook
+     *   The built playbook.
+     */
+    protected function getAdditionalRsyncFilters(array $ansiblePlaybook): array
     {
-        $path = getenv('DDEV_APPROOT') . '/.ddev/ansible/rsync-filter.d';
+        $path = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/rsync-filter.d';
         if (!is_dir($path)) {
             return $ansiblePlaybook;
         }
@@ -356,10 +399,10 @@ class DeployGenerate
             \FilesystemIterator::SKIP_DOTS
         );
         while ($filtersDir->valid()) {
-            $ansiblePlaybook['vars']['ansistrano_rsync_extra_params'][] = "--filter='merge " . $path . "/" . $filtersDir->getFilename() ."'";
+            $ansiblePlaybook['vars']['ansistrano_rsync_extra_params'][] =
+                "--filter='merge " . $path . "/" . $filtersDir->getFilename() . "'";
             $filtersDir->next();
         }
         return $ansiblePlaybook;
-
     }
 }
