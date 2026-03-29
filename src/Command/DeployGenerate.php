@@ -65,10 +65,11 @@ class DeployGenerate
             ]],
         ];
 
-        // Exclude uploaded files from the sync.
+        // Exclude uploaded files from the sync
         foreach ($ddevUploadDirs as $dir) {
             $ansiblePlaybook['vars']['ansistrano_rsync_extra_params'][] = "--filter='exclude /" . $dir ."'";
         }
+        $ansiblePlaybook = $this->getAdditionalRsyncFilters($ansiblePlaybook);
 
         $afterUpdateCodeTasks = [];
         $afterUpdateCodeTasks[] = [
@@ -341,5 +342,24 @@ class DeployGenerate
             }
         }
         return '';
+    }
+
+    protected function getAdditionalRsyncFilters($ansiblePlaybook): array
+    {
+        $path = getenv('DDEV_APPROOT') . '/.ddev/ansible/rsync-filter.d';
+        if (!is_dir($path)) {
+            return $ansiblePlaybook;
+        }
+        // Allow arbitrary rsync filters
+        $filtersDir = new \FilesystemIterator(
+            $path,
+            \FilesystemIterator::SKIP_DOTS
+        );
+        while ($filtersDir->valid()) {
+            $ansiblePlaybook['vars']['ansistrano_rsync_extra_params'][] = "--filter='merge " . $path . "/" . $filtersDir->getFilename() ."'";
+            $filtersDir->next();
+        }
+        return $ansiblePlaybook;
+
     }
 }
