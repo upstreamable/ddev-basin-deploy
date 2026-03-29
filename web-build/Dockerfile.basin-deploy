@@ -8,7 +8,7 @@ USER $username
 
 # TODO: Require a stable version
 RUN composer global require --no-cache "upstreamable/ddev-basin:*@dev" "upstreamable/ddev-basin-deploy:*@dev" && \
-  ansible-galaxy install ansistrano.deploy
+  ansible-galaxy install ansistrano.deploy,4.4.0
 
 # Switch back to root for other dockerfiles
 USER root

@@ -15,7 +15,7 @@ return [
             'args' => [
                 'chdir' => '{{ ansistrano_release_path }}',
             ],
-        ];
+        ],
     ],
     'envFiles' => [
         'web' => <<<ENVVARS
