@@ -1,7 +1,7 @@
 <?php
 return [
     'cron' => 'ddev drush cron',
-    'beforeSymlinkTasks' = [
+    'beforeSymlinkTasks' => [
         [
             'name' => 'Composer install',
             'shell' => 'ddev composer install --no-interaction --no-dev --optimize-autoloader',
