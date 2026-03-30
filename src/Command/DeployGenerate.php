@@ -217,7 +217,7 @@ class DeployGenerate
                 'src' => "{{ ansistrano_release_path }}/.ddev/basin-deploy/{{ ddev_ansible_environment }}/msmtprc",
                 'dest' => "{{ ansistrano_release_path }}/.ddev/homeadditions/.msmtprc",
                 'remote_src' => true,
-                'mode' => 'u=r',
+                'mode' => 'u=r,g=,o=',
             ],
             'when' => 'ddev_hostname_overrides.stat.exists',
         ];
