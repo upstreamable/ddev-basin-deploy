@@ -19,15 +19,13 @@ return [
             ]
         ],
     ],
+    'ansibleVars' => [
+        'ddev_cron_job_minute' => '*/5',
+        'ddev_cron_job_hour' => '*',
+    ],
     'envFiles' => [
-        'web' => <<<ENVARS
-            DDEV_CRON_JOB_MINUTE=*/5
-            DDEV_CRON_JOB_HOUR=*
-            DDEV_CRON_JOB_DAY=*
-            DDEV_CRON_JOB_MONTH=*
-            DDEV_CRON_JOB_WEEKDAY=*
-
-        'nextcloud' => <<<ENVVARS
+        'nextcloud' =>
+            <<<ENVVARS
             SMTP_HOST=smtp.example.com
             SMTP_SECURE=yes
             SMTP_NAME=username

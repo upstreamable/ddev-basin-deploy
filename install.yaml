@@ -2,7 +2,6 @@ name: basin-deploy
 
 project_files:
   - web-build/Dockerfile.basin-deploy
-  - commands/web/basin-deploy
 
 dependencies:
   - https://github.com/upstreamable/ddev-basin/tarball/main

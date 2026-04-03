@@ -58,11 +58,11 @@ class DeployGenerate
                 'ddev_redirect_https' => "{{ lookup('env','DDEV_REDIRECT_HTTPS') | default('true', true) }}",
                 'ddev_ansible_environment' =>
                     "{{ lookup('env','DDEV_ANSIBLE_ENVIRONMENT') | default('production', true) }}",
-                'ddev_cron_job_minute' => "{{ lookup('env','DDEV_CRON_JOB_MINUTE') | default(60 | random(), true) }}",
-                'ddev_cron_job_hour' => "{{ lookup('env','DDEV_CRON_JOB_HOUR') | default(6 | random(start=1), true) }}",
-                'ddev_cron_job_day' => "{{ lookup('env','DDEV_CRON_JOB_DAY') | default('*', true) }}",
-                'ddev_cron_job_month' => "{{ lookup('env','DDEV_CRON_JOB_MONTH') | default('*', true) }}",
-                'ddev_cron_job_weekday' => "{{ lookup('env','DDEV_CRON_JOB_WEEKDAY') | default('*', true) }}",
+                'ddev_cron_job_minute' => "{{ 60 | random() }}",
+                'ddev_cron_job_hour' => "{{ 6 | random(start=1) }}",
+                'ddev_cron_job_day' => "*",
+                'ddev_cron_job_month' => "*",
+                'ddev_cron_job_weekday' => "*",
                 'ddev_services' => array_keys($ddevDockerCompose['services']),
             ],
             'roles' => [[
@@ -77,6 +77,16 @@ class DeployGenerate
         $ansiblePlaybook = $this->getAdditionalRsyncFilters($ansiblePlaybook);
 
         $afterUpdateCodeTasks = [];
+        $afterUpdateCodeTasks[] = [
+            'name' => 'Fetch optional overrides for variables',
+            'ansible.builtin.include_vars' => [
+                // Relative to the playbook
+                'file' => '{{ ddev_ansible_environment }}/ansibleVars.yaml',
+            ],
+            // File is optional, never fails.
+            'ignore_errors' => true,
+            'failed_when' => false,
+        ];
         $afterUpdateCodeTasks[] = [
             'name' => 'Get status of current release',
             'stat' => [
@@ -290,6 +300,21 @@ class DeployGenerate
                     ' generated for "' . $projectType . '". Edit it to complete the environment details'
                 );
             }
+        }
+        if (isset($projectTypeConfig['ansibleVars'])) {
+            $ansibleVarsPath = $environmentFilesPath . '/ansibleVars.yaml';
+            if (!file_exists($ansibleVarsPath)) {
+                $contents = Yaml::dump(
+                    input: $projectTypeConfig['ansibleVars'],
+                    inline: 4,
+                    flags: Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
+                );
+                file_put_contents($ansibleVarsPath, $contents);
+            }
+            $output->writeln(
+                '/.ddev/basin-deploy/' . $environment . '/ansibleVars.yaml ' .
+                'generated for "' . $projectType . '". Edit it to change defaults'
+            );
         }
 
         $deployHostnamePath = getenv('DDEV_APPROOT') . '/.ddev/basin-deploy/' . $environment . '/hostname.config.yaml';
