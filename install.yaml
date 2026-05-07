@@ -4,6 +4,6 @@ project_files:
   - web-build/Dockerfile.basin-deploy
 
 dependencies:
-  - https://github.com/upstreamable/ddev-basin/tarball/main
+  - upstreamable/ddev-basin
 
 ddev_version_constraint: '>= v1.25.1'
